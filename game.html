@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>USDC RAIN — a tiny game for make.fun</title>
+<style>
+  body { margin: 0; background: #0d0a12; color: #fff; font-family: sans-serif;
+         display: flex; flex-direction: column; align-items: center; }
+  h1 { margin: 14px 0 2px; font-size: 26px; }
+  p { margin: 4px 0 10px; color: #b2a8bc; }
+  canvas { background: #201028; border: 3px solid #c41c83; border-radius: 8px;
+           touch-action: none; max-width: 96vw; }
+  #hud { font-size: 18px; margin: 8px; }
+  #hud b { color: #ffc442; }
+  button { background: #c41c83; color: #fff; border: 0; border-radius: 6px;
+           padding: 10px 22px; font-size: 16px; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>USDC RAIN</h1>
+<p>Move the wallet with ← → or your mouse. Catch coins, dodge the red candles.</p>
+<canvas id="game" width="640" height="360"></canvas>
+<div id="hud">Caught <b>$0</b> · 18s left · <span id="msg"></span></div>
+<button id="start">Play</button>
+<script>
+// USDC RAIN — the tiny game behind the video in this repo's bounty entry.
+// Same rules as the clip: coins are worth $1 ($5 gold), a red candle costs $2.
+const cv = document.getElementById('game');
+const ctx = cv.getContext('2d');
+const hud = document.getElementById('hud');
+const msg = document.getElementById('msg');
+let basket = 320, score = 0, left = 18, running = false, over = false;
+let coins = [], candles = [], keys = {};
+let last = 0, spawnCoin = 0, spawnCandle = 0;
+
+function draw() {
+  ctx.fillStyle = '#201028';
+  ctx.fillRect(0, 0, 640, 360);
+  ctx.fillStyle = '#c41c83';
+  ctx.fillRect(0, 345, 640, 3);
+  for (const c of coins) {
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, c.gold ? 13 : 11, 0, 7);
+    ctx.fillStyle = '#ffc442';
+    ctx.fill();
+    ctx.fillStyle = '#5a3700';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('$', c.x, c.y + 4);
+  }
+  for (const cd of candles) {
+    ctx.fillStyle = '#e5484d';
+    ctx.fillRect(cd.x - 13, cd.y - 37, 26, 74);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText('▼', cd.x, cd.y + 4);
+  }
+  ctx.fillStyle = '#c41c83';
+  ctx.beginPath();
+  ctx.roundRect(basket - 42, 322, 84, 24, 8);
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 11px sans-serif';
+  ctx.fillText('WALLET', basket, 338);
+}
+
+function step(t) {
+  if (!running) return;
+  const dt = Math.min(50, t - last);
+  last = t;
+  if (keys.ArrowLeft) basket -= 7;
+  if (keys.ArrowRight) basket += 7;
+  basket = Math.max(45, Math.min(595, basket));
+  spawnCoin += dt;
+  spawnCandle += dt;
+  if (spawnCoin > 450) {
+    spawnCoin = 0;
+    coins.push({ x: 30 + Math.random() * 580, y: -12,
+                 vy: 2 + Math.random(), gold: Math.random() < 0.2 });
+  }
+  if (spawnCandle > 1200) {
+    spawnCandle = 0;
+    candles.push({ x: 30 + Math.random() * 580, y: -40, vy: 1.8 + Math.random() });
+  }
+  for (const c of coins) c.y += c.vy;
+  for (const cd of candles) cd.y += cd.vy;
+  coins = coins.filter(c => {
+    if (c.y >= 322 && Math.abs(c.x - basket) < 45) {
+      score += c.gold ? 5 : 1;
+      msg.textContent = c.gold ? 'GOLDEN +$5!' : '+$1';
+      return false;
+    }
+    return c.y < 375;
+  });
+  candles = candles.filter(cd => {
+    if (cd.y >= 322 && Math.abs(cd.x - basket) < 42) {
+      score = Math.max(0, score - 2);
+      msg.textContent = 'OUCH -$2';
+      return false;
+    }
+    return cd.y < 400;
+  });
+  left = Math.max(0, 18 - (t - startT) / 1000);
+  hud.innerHTML = `Caught <b>$${score}</b> · ${Math.ceil(left)}s left · <span id="msg">${msg.textContent}</span>`;
+  if (left <= 0) {
+    running = false;
+    over = true;
+    hud.innerHTML = `Caught <b>$${score}</b> in 18s — now go catch REAL USDC on <b>make.fun</b>`;
+    document.getElementById('start').textContent = 'Play again';
+    return;
+  }
+  draw();
+  requestAnimationFrame(step);
+}
+
+let startT = 0;
+document.getElementById('start').onclick = () => {
+  coins = []; candles = []; score = 0; left = 18; over = false;
+  msg.textContent = '';
+  basket = 320; running = true; startT = performance.now(); last = startT;
+  document.getElementById('start').textContent = 'Playing…';
+  requestAnimationFrame(step);
+};
+addEventListener('keydown', e => { keys[e.key] = true; });
+addEventListener('keyup', e => { keys[e.key] = false; });
+cv.addEventListener('pointermove', e => {
+  const r = cv.getBoundingClientRect();
+  basket = Math.max(45, Math.min(595, (e.clientX - r.left) * 640 / r.width));
+});
+draw();
+</script>
+</body>
+</html>
